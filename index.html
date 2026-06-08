@@ -1,0 +1,679 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Neon Sync | Weather & Calendar</title>
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;500;600&family=Orbitron:wght@400;500;700;900&display=swap" rel="stylesheet">
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Kanit', 'sans-serif'],
+                        neon: ['Orbitron', 'sans-serif'],
+                    },
+                    colors: {
+                        darkBase: '#0a0a0c',
+                        darkPanel: '#121216',
+                        neonCyan: '#00f3ff',
+                        neonPink: '#ff003c',
+                        neonGreen: '#39ff14',
+                        neonYellow: '#fdfd00',
+                        neonPurple: '#b026ff',
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        body {
+            background-color: #050505;
+            background-image: 
+                radial-gradient(circle at 15% 50%, rgba(0, 243, 255, 0.05), transparent 25%),
+                radial-gradient(circle at 85% 30%, rgba(255, 0, 60, 0.05), transparent 25%);
+            color: #e0e0e0;
+            overflow-x: hidden;
+        }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: #0a0a0c; }
+        ::-webkit-scrollbar-thumb { background: #333; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #00f3ff; box-shadow: 0 0 10px #00f3ff; }
+
+        /* Neon Borders & Glows */
+        .neon-border-cyan {
+            border: 1px solid rgba(0, 243, 255, 0.3);
+            box-shadow: 0 0 10px rgba(0, 243, 255, 0.1), inset 0 0 10px rgba(0, 243, 255, 0.05);
+            transition: all 0.3s ease;
+        }
+        .neon-border-cyan:hover {
+            border-color: rgba(0, 243, 255, 0.8);
+            box-shadow: 0 0 15px rgba(0, 243, 255, 0.3), inset 0 0 15px rgba(0, 243, 255, 0.1);
+        }
+
+        .neon-border-pink {
+            border: 1px solid rgba(255, 0, 60, 0.3);
+            box-shadow: 0 0 10px rgba(255, 0, 60, 0.1), inset 0 0 10px rgba(255, 0, 60, 0.05);
+        }
+
+        .neon-text-cyan {
+            color: #00f3ff;
+            text-shadow: 0 0 5px rgba(0, 243, 255, 0.5), 0 0 10px rgba(0, 243, 255, 0.3);
+        }
+        .neon-text-pink {
+            color: #ff003c;
+            text-shadow: 0 0 5px rgba(255, 0, 60, 0.5), 0 0 10px rgba(255, 0, 60, 0.3);
+        }
+
+        /* Calendar Grid Effects */
+        .calendar-day {
+            transition: all 0.2s;
+            cursor: pointer;
+            position: relative;
+        }
+        .calendar-day:hover {
+            background: rgba(0, 243, 255, 0.1);
+            border-color: #00f3ff;
+            z-index: 10;
+        }
+        .calendar-day.active {
+            background: rgba(255, 0, 60, 0.15);
+            border-color: #ff003c;
+            box-shadow: 0 0 15px rgba(255, 0, 60, 0.3);
+        }
+        .calendar-day.today {
+            background: rgba(57, 255, 20, 0.1);
+            border-color: #39ff14;
+        }
+        
+        /* Toast Animation */
+        @keyframes slideIn {
+            from { transform: translateX(100%); opacity: 0; }
+            to { transform: translateX(0); opacity: 1; }
+        }
+        .toast-enter { animation: slideIn 0.3s ease-out forwards; }
+        
+        @keyframes slideUp {
+            from { transform: translateY(20px); opacity: 0; }
+            to { transform: translateY(0); opacity: 1; }
+        }
+        .notify-enter { animation: slideUp 0.3s ease-out forwards; }
+    </style>
+</head>
+<body class="min-h-screen font-sans flex flex-col">
+
+    <nav class="w-full p-4 md:p-6 flex justify-between items-center border-b border-gray-800 bg-darkBase/80 backdrop-blur-md sticky top-0 z-50">
+        <div class="flex items-center gap-3">
+            <i class="ph-fill ph-planet neon-text-pink text-3xl md:text-4xl"></i>
+            <h1 class="font-neon text-2xl md:text-3xl font-bold tracking-wider neon-text-cyan">NEON<span class="text-white">SYNC</span></h1>
+        </div>
+        <div class="flex items-center gap-4">
+            <div id="headerWeather" class="hidden md:flex items-center gap-2 text-sm text-gray-400 bg-darkPanel px-4 py-2 rounded-full border border-gray-800">
+                <i class="ph ph-spinner animate-spin"></i> กำลังดึงข้อมูลอากาศ...
+            </div>
+        </div>
+    </nav>
+
+    <main class="flex-1 max-w-7xl w-full mx-auto p-4 md:p-6 grid grid-cols-1 lg:grid-cols-3 gap-6 relative">
+        
+        <!-- Left Section: Calendar -->
+        <section class="lg:col-span-2 flex flex-col gap-4">
+            <div class="bg-darkPanel rounded-2xl neon-border-cyan p-4 md:p-6 shadow-lg shadow-cyan-900/10">
+                <!-- Calendar Header -->
+                <div class="flex justify-between items-center mb-6">
+                    <button id="prevMonthBtn" class="p-2 rounded-lg hover:bg-gray-800 transition text-neonCyan hover:shadow-[0_0_10px_#00f3ff]"><i class="ph ph-caret-left text-2xl"></i></button>
+                    <h2 id="currentMonthYear" class="font-neon text-xl md:text-2xl font-bold text-white tracking-widest text-center">MONTH YEAR</h2>
+                    <button id="nextMonthBtn" class="p-2 rounded-lg hover:bg-gray-800 transition text-neonCyan hover:shadow-[0_0_10px_#00f3ff]"><i class="ph ph-caret-right text-2xl"></i></button>
+                </div>
+
+                <!-- Calendar Days Header -->
+                <div class="grid grid-cols-7 gap-1 md:gap-2 mb-2 text-center text-xs md:text-sm font-neon text-gray-500">
+                    <div>SUN</div><div>MON</div><div>TUE</div><div>WED</div><div>THU</div><div>FRI</div><div>SAT</div>
+                </div>
+
+                <!-- Calendar Grid -->
+                <div id="calendarGrid" class="grid grid-cols-7 gap-1 md:gap-2 auto-rows-fr">
+                    <!-- Days will be generated by JS -->
+                </div>
+            </div>
+        </section>
+
+        <!-- Right Section: Weather & Events Panel -->
+        <section class="flex flex-col gap-6">
+            
+            <!-- Weather Widget for Selected Day -->
+            <div class="bg-darkPanel rounded-2xl neon-border-pink p-5 flex flex-col relative overflow-hidden shadow-lg shadow-pink-900/10">
+                <div class="absolute top-[-20px] right-[-20px] opacity-10">
+                    <i class="ph-fill ph-cloud-lightning text-9xl text-neonPink"></i>
+                </div>
+                <h3 class="text-gray-400 text-sm font-neon mb-1">พยากรณ์อากาศ</h3>
+                <h4 id="selectedDateDisplay" class="text-xl font-bold mb-4 neon-text-pink">--</h4>
+                
+                <div id="weatherDetails" class="flex items-center gap-4">
+                    <div id="weatherIcon" class="text-5xl text-gray-600"><i class="ph ph-cloud-slash"></i></div>
+                    <div>
+                        <div id="weatherTemp" class="text-3xl font-neon font-bold text-white">--°C</div>
+                        <div id="weatherDesc" class="text-sm text-gray-400">ไม่มีข้อมูลอากาศ</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Events List & Form -->
+            <div class="bg-darkPanel rounded-2xl border border-gray-800 shadow-xl p-5 flex-1 flex flex-col max-h-[600px]">
+                <h3 class="text-lg font-bold mb-4 font-neon border-b border-gray-800 pb-2 flex justify-between items-center">
+                    <span class="neon-text-cyan">SCHEDULE</span>
+                    <span id="eventCountBadge" class="bg-gray-800 text-xs px-2 py-1 rounded text-gray-300">0 รายการ</span>
+                </h3>
+
+                <!-- Events List -->
+                <div id="eventsList" class="flex-1 overflow-y-auto mb-4 space-y-3 pr-2">
+                    <div class="text-center text-gray-500 text-sm py-8">คลิกที่วันที่เพื่อดูหรือเพิ่มกำหนดการ</div>
+                </div>
+
+                <!-- Add Event Form -->
+                <div class="mt-auto pt-4 border-t border-gray-800">
+                    <form id="addEventForm" class="flex flex-col gap-3">
+                        <input type="text" id="eventTitle" placeholder="ชื่อกำหนดการ..." required class="w-full bg-darkBase border border-gray-700 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-neonCyan transition">
+                        
+                        <div class="flex gap-2">
+                            <input type="time" id="eventTime" required class="flex-1 bg-darkBase border border-gray-700 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-neonCyan [color-scheme:dark]">
+                            
+                            <!-- Color Picker (Custom) -->
+                            <div class="relative flex items-center bg-darkBase border border-gray-700 rounded-lg px-2 gap-1">
+                                <label class="cursor-pointer w-6 h-6 rounded-full bg-neonCyan border-2 border-transparent hover:scale-110 transition"><input type="radio" name="eventColor" value="neonCyan" class="hidden" checked></label>
+                                <label class="cursor-pointer w-6 h-6 rounded-full bg-neonPink border-2 border-transparent hover:scale-110 transition"><input type="radio" name="eventColor" value="neonPink" class="hidden"></label>
+                                <label class="cursor-pointer w-6 h-6 rounded-full bg-neonGreen border-2 border-transparent hover:scale-110 transition"><input type="radio" name="eventColor" value="neonGreen" class="hidden"></label>
+                                <label class="cursor-pointer w-6 h-6 rounded-full bg-neonYellow border-2 border-transparent hover:scale-110 transition"><input type="radio" name="eventColor" value="neonYellow" class="hidden"></label>
+                            </div>
+                        </div>
+
+                        <button type="submit" class="w-full bg-transparent border border-neonCyan text-neonCyan font-neon font-bold py-2 rounded-lg hover:bg-neonCyan hover:text-black transition-all duration-300 hover:shadow-[0_0_15px_#00f3ff] mt-2">
+                            ADD EVENT
+                        </button>
+                    </form>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- Toast Container (Top Right/Bottom Right) -->
+    <div id="toastContainer" class="fixed bottom-5 right-5 z-[100] flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- Global Notifications (Bottom Left for Upcoming Events) -->
+    <div class="fixed bottom-5 left-5 z-[90] flex flex-col gap-3 pointer-events-none">
+        <div id="globalNotifications" class="flex flex-col gap-3">
+            <!-- Widgets injected by JS -->
+        </div>
+    </div>
+
+    <script>
+        // --- State Management & Local Storage ---
+        // Load existing events from memory, or start empty
+        const savedEvents = JSON.parse(localStorage.getItem('neonSyncEvents')) || {};
+
+        const state = {
+            currentDate: new Date(),
+            selectedDate: new Date(),
+            events: savedEvents, // Format: { 'YYYY-MM-DD': [{ id, title, time, color }] }
+            weatherData: null, 
+            colorMap: {
+                neonCyan: '#00f3ff',
+                neonPink: '#ff003c',
+                neonGreen: '#39ff14',
+                neonYellow: '#fdfd00',
+                neonPurple: '#b026ff',
+            }
+        };
+
+        // Function to save to browser memory
+        function saveToLocalStorage() {
+            localStorage.setItem('neonSyncEvents', JSON.stringify(state.events));
+        }
+
+        // Normalize date to string 'YYYY-MM-DD'
+        function formatDateKey(date) {
+            const d = new Date(date);
+            const year = d.getFullYear();
+            const month = String(d.getMonth() + 1).padStart(2, '0');
+            const day = String(d.getDate()).padStart(2, '0');
+            return `${year}-${month}-${day}`;
+        }
+
+        function formatDisplayDate(date) {
+            const options = { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' };
+            return date.toLocaleDateString('th-TH', options);
+        }
+
+        // --- Custom Toast Notification ---
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toastContainer');
+            const toast = document.createElement('div');
+            
+            let colorClass = 'neon-border-cyan text-neonCyan';
+            let icon = '<i class="ph-fill ph-info"></i>';
+            
+            if (type === 'success') {
+                colorClass = 'border-[#39ff14] text-[#39ff14] shadow-[0_0_10px_rgba(57,255,20,0.2)]';
+                icon = '<i class="ph-fill ph-check-circle"></i>';
+            }
+
+            toast.className = `toast-enter flex items-center gap-3 bg-darkPanel px-4 py-3 rounded-lg border ${colorClass} bg-opacity-90 backdrop-blur-sm pointer-events-auto`;
+            toast.innerHTML = `<div class="text-xl">${icon}</div><div class="text-sm text-white">${message}</div>`;
+            
+            container.appendChild(toast);
+            
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transform = 'translateX(100%)';
+                toast.style.transition = 'all 0.3s ease';
+                setTimeout(() => toast.remove(), 300);
+            }, 3500);
+        }
+
+        function getWeatherInfo(code) {
+            if (code === undefined || code === null) return { desc: 'ไม่มีข้อมูล', icon: 'ph-cloud-slash', color: 'text-gray-500' };
+            if (code === 0) return { desc: 'ท้องฟ้าแจ่มใส', icon: 'ph-sun', color: 'text-neonYellow' };
+            if (code === 1 || code === 2 || code === 3) return { desc: 'มีเมฆบางส่วน', icon: 'ph-cloud-sun', color: 'text-gray-300' };
+            if (code >= 45 && code <= 48) return { desc: 'มีหมอก', icon: 'ph-cloud-fog', color: 'text-gray-400' };
+            if (code >= 51 && code <= 55) return { desc: 'ฝนปรอยๆ', icon: 'ph-cloud-rain', color: 'text-neonCyan' };
+            if (code >= 61 && code <= 65) return { desc: 'ฝนตก', icon: 'ph-cloud-showers', color: 'text-blue-400' };
+            if (code >= 71 && code <= 77) return { desc: 'หิมะตก', icon: 'ph-snowflake', color: 'text-white' };
+            if (code >= 80 && code <= 82) return { desc: 'ฝนตกหนัก', icon: 'ph-cloud-lightning', color: 'text-neonPurple' };
+            if (code >= 95 && code <= 99) return { desc: 'พายุฝนฟ้าคะนอง', icon: 'ph-lightning', color: 'text-neonPink' };
+            return { desc: 'ไม่ทราบสภาพอากาศ', icon: 'ph-cloud', color: 'text-gray-500' };
+        }
+
+        async function fetchWeather() {
+            try {
+                const lat = 13.7563;
+                const lon = 100.5018;
+                const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&daily=weathercode,temperature_2m_max,temperature_2m_min&timezone=Asia%2FBangkok&past_days=7&forecast_days=14`;
+                
+                const res = await fetch(url);
+                const data = await res.json();
+                
+                state.weatherData = {};
+                data.daily.time.forEach((dateStr, index) => {
+                    state.weatherData[dateStr] = {
+                        code: data.daily.weathercode[index],
+                        max: data.daily.temperature_2m_max[index],
+                        min: data.daily.temperature_2m_min[index]
+                    };
+                });
+
+                const todayStr = formatDateKey(new Date());
+                const todayWeather = state.weatherData[todayStr];
+                if (todayWeather) {
+                    const info = getWeatherInfo(todayWeather.code);
+                    document.getElementById('headerWeather').innerHTML = `
+                        <i class="ph-fill ${info.icon} ${info.color} text-lg"></i>
+                        <span class="text-white">${todayWeather.max}°C</span>
+                        <span class="hidden lg:inline text-xs">/ ${todayWeather.min}°C</span>
+                    `;
+                }
+
+                renderWeatherWidget();
+                renderCalendar(); 
+            } catch (error) {
+                console.error("Failed to fetch weather", error);
+            }
+        }
+
+        // --- Global Notifications (Bottom Left) ---
+        function renderGlobalNotifications() {
+            const container = document.getElementById('globalNotifications');
+            container.innerHTML = '';
+            
+            const now = new Date();
+            const upcomingList = [];
+
+            // Scan all events across all dates
+            for (const dateKey in state.events) {
+                state.events[dateKey].forEach(ev => {
+                    const eventDateStr = `${dateKey}T${ev.time}:00`;
+                    const eventDate = new Date(eventDateStr);
+                    const diffMs = eventDate - now;
+
+                    // Only consider future events within 24 hours
+                    if (diffMs > 0 && diffMs <= 24 * 60 * 60 * 1000) {
+                        upcomingList.push({ ...ev, dateKey, diffMs });
+                    }
+                });
+            }
+
+            // Sort by closest time
+            upcomingList.sort((a, b) => a.diffMs - b.diffMs);
+
+            // Render max 3 closest events to prevent screen clutter
+            const displayList = upcomingList.slice(0, 3);
+
+            displayList.forEach(ev => {
+                const diffHours = ev.diffMs / (1000 * 60 * 60);
+                const diffMins = Math.floor(ev.diffMs / (1000 * 60));
+                const h = Math.floor(diffMins / 60);
+                const m = diffMins % 60;
+                
+                let timeStr = `อีก `;
+                if (h > 0) timeStr += `${h} ชม. `;
+                timeStr += `${m} นาที`;
+
+                const el = document.createElement('div');
+                el.className = 'notify-enter pointer-events-auto bg-darkPanel/95 backdrop-blur-md px-4 py-3 rounded-lg border flex items-center gap-3 cursor-pointer transform transition-transform hover:scale-105';
+                
+                // Click notification to jump to that date
+                el.onclick = () => {
+                    const [y, month, d] = ev.dateKey.split('-');
+                    // Note: month in Date is 0-indexed
+                    selectDate(new Date(y, month - 1, d));
+                };
+
+                if (diffHours <= 1) {
+                    // Urgent (<= 1 hr)
+                    el.classList.add('border-neonPink', 'shadow-[0_0_15px_rgba(255,0,60,0.2)]');
+                    el.innerHTML = `
+                        <div class="text-neonPink text-2xl animate-pulse"><i class="ph-fill ph-warning-circle"></i></div>
+                        <div class="flex flex-col">
+                            <span class="text-white text-sm font-bold truncate max-w-[150px] md:max-w-[200px]">${ev.title}</span>
+                            <span class="text-neonPink text-xs font-neon">ใกล้จะถึง • ${timeStr}</span>
+                        </div>
+                    `;
+                } else {
+                    // Upcoming (<= 24 hr)
+                    el.classList.add('border-neonYellow', 'shadow-[0_0_10px_rgba(253,253,0,0.1)]');
+                    el.innerHTML = `
+                        <div class="text-neonYellow text-2xl"><i class="ph-fill ph-clock-countdown"></i></div>
+                        <div class="flex flex-col">
+                            <span class="text-white text-sm font-bold truncate max-w-[150px] md:max-w-[200px]">${ev.title}</span>
+                            <span class="text-neonYellow text-xs font-neon">กำลังจะถึง • ${timeStr}</span>
+                        </div>
+                    `;
+                }
+                container.appendChild(el);
+            });
+        }
+
+        function renderCalendar() {
+            const grid = document.getElementById('calendarGrid');
+            const monthYearText = document.getElementById('currentMonthYear');
+            
+            grid.innerHTML = '';
+            
+            const year = state.currentDate.getFullYear();
+            const month = state.currentDate.getMonth();
+            
+            const monthNames = ["JANUARY", "FEBRUARY", "MARCH", "APRIL", "MAY", "JUNE", "JULY", "AUGUST", "SEPTEMBER", "OCTOBER", "NOVEMBER", "DECEMBER"];
+            monthYearText.innerText = `${monthNames[month]} ${year}`;
+
+            const firstDay = new Date(year, month, 1).getDay();
+            const daysInMonth = new Date(year, month + 1, 0).getDate();
+            
+            const todayStr = formatDateKey(new Date());
+            const selectedStr = formatDateKey(state.selectedDate);
+
+            // Empty slots
+            for (let i = 0; i < firstDay; i++) {
+                const emptyDiv = document.createElement('div');
+                emptyDiv.className = 'p-2 min-h-[60px] md:min-h-[80px] bg-darkBase/30 rounded-lg border border-transparent';
+                grid.appendChild(emptyDiv);
+            }
+
+            // Actual days
+            for (let day = 1; day <= daysInMonth; day++) {
+                const date = new Date(year, month, day);
+                const dateKey = formatDateKey(date);
+                
+                const dayEl = document.createElement('div');
+                let classes = 'calendar-day p-1 md:p-2 min-h-[60px] md:min-h-[80px] rounded-lg border border-gray-800 bg-darkBase flex flex-col items-center md:items-start';
+                
+                if (dateKey === todayStr) classes += ' today';
+                if (dateKey === selectedStr) classes += ' active';
+                
+                dayEl.className = classes;
+                dayEl.onclick = () => selectDate(date);
+
+                const numEl = document.createElement('span');
+                numEl.className = 'text-sm md:text-base font-bold font-neon mb-1 ' + (dateKey === todayStr ? 'text-neonGreen' : 'text-gray-300');
+                numEl.innerText = day;
+                dayEl.appendChild(numEl);
+
+                if (state.weatherData && state.weatherData[dateKey]) {
+                    const info = getWeatherInfo(state.weatherData[dateKey].code);
+                    const wIcon = document.createElement('i');
+                    wIcon.className = `ph-fill ${info.icon} ${info.color} text-xs md:text-sm absolute top-2 right-2 opacity-50`;
+                    dayEl.appendChild(wIcon);
+                }
+
+                const events = state.events[dateKey] || [];
+                if (events.length > 0) {
+                    const dotsContainer = document.createElement('div');
+                    dotsContainer.className = 'flex flex-wrap gap-1 mt-auto w-full justify-center md:justify-start';
+                    events.slice(0, 4).forEach(ev => {
+                        const dot = document.createElement('div');
+                        dot.className = `w-2 h-2 rounded-full shadow-[0_0_5px_${state.colorMap[ev.color]}]`;
+                        dot.style.backgroundColor = state.colorMap[ev.color];
+                        dotsContainer.appendChild(dot);
+                    });
+                    if (events.length > 4) {
+                        const more = document.createElement('span');
+                        more.className = 'text-[8px] text-gray-500 leading-none';
+                        more.innerText = '+';
+                        dotsContainer.appendChild(more);
+                    }
+                    dayEl.appendChild(dotsContainer);
+                }
+
+                grid.appendChild(dayEl);
+            }
+        }
+
+        function renderWeatherWidget() {
+            const dateKey = formatDateKey(state.selectedDate);
+            document.getElementById('selectedDateDisplay').innerText = formatDisplayDate(state.selectedDate);
+            
+            const tempEl = document.getElementById('weatherTemp');
+            const descEl = document.getElementById('weatherDesc');
+            const iconEl = document.getElementById('weatherIcon');
+
+            if (state.weatherData && state.weatherData[dateKey]) {
+                const data = state.weatherData[dateKey];
+                const info = getWeatherInfo(data.code);
+                
+                tempEl.innerText = `${Math.round(data.max)}°C`;
+                descEl.innerText = info.desc;
+                iconEl.innerHTML = `<i class="ph-fill ${info.icon} ${info.color} drop-shadow-[0_0_10px_currentColor]"></i>`;
+            } else {
+                tempEl.innerText = '--°C';
+                descEl.innerText = 'อยู่นอกช่วงพยากรณ์';
+                iconEl.innerHTML = `<i class="ph ph-cloud-slash text-gray-600"></i>`;
+            }
+        }
+
+        function renderEvents() {
+            const dateKey = formatDateKey(state.selectedDate);
+            const events = state.events[dateKey] || [];
+            const listEl = document.getElementById('eventsList');
+            const badgeEl = document.getElementById('eventCountBadge');
+            
+            badgeEl.innerText = `${events.length} รายการ`;
+            listEl.innerHTML = '';
+
+            if (events.length === 0) {
+                listEl.innerHTML = `<div class="text-center text-gray-600 text-sm py-8 font-light italic">ไม่มีกำหนดการสำหรับวันนี้<br>คุณสามารถเพิ่มได้ด้านล่าง</div>`;
+                return;
+            }
+
+            events.sort((a, b) => a.time.localeCompare(b.time));
+            const now = new Date();
+
+            events.forEach(ev => {
+                const el = document.createElement('div');
+                const hexColor = state.colorMap[ev.color];
+                
+                el.className = `group flex items-center justify-between p-3 rounded-lg border border-gray-800 bg-darkBase hover:border-gray-600 transition`;
+                el.style.borderLeft = `3px solid ${hexColor}`;
+                
+                const eventDateStr = `${dateKey}T${ev.time}:00`;
+                const eventDate = new Date(eventDateStr);
+                const diffMs = eventDate - now;
+                
+                let statusHtml = '';
+                
+                if (diffMs < 0) {
+                    statusHtml = `<span class="text-[10px] text-gray-500 border border-gray-700 px-2 py-0.5 rounded whitespace-nowrap">ผ่านมาแล้ว</span>`;
+                } else {
+                    const diffHours = diffMs / (1000 * 60 * 60);
+                    const diffMins = Math.floor(diffMs / (1000 * 60));
+                    const h = Math.floor(diffMins / 60);
+                    const m = diffMins % 60;
+                    
+                    let timeStr = `อีก `;
+                    if (h > 0) timeStr += `${h} ชม. `;
+                    timeStr += `${m} นาที`;
+
+                    if (diffHours <= 1) {
+                        statusHtml = `
+                            <div class="flex flex-col items-end gap-1 min-w-[70px]">
+                                <span class="text-[10px] px-2 py-0.5 rounded border bg-red-900/30 text-neonPink border-neonPink animate-pulse shadow-[0_0_5px_#ff003c] whitespace-nowrap">ใกล้จะถึง</span>
+                                <span class="text-[10px] text-gray-400 font-neon whitespace-nowrap">${timeStr}</span>
+                            </div>`;
+                    } else if (diffHours <= 24) {
+                        statusHtml = `
+                            <div class="flex flex-col items-end gap-1 min-w-[70px]">
+                                <span class="text-[10px] px-2 py-0.5 rounded border bg-yellow-900/30 text-neonYellow border-neonYellow shadow-[0_0_5px_#fdfd00] whitespace-nowrap">กำลังจะถึง</span>
+                                <span class="text-[10px] text-gray-400 font-neon whitespace-nowrap">${timeStr}</span>
+                            </div>`;
+                    } else {
+                        statusHtml = `
+                            <div class="flex flex-col items-end gap-1 min-w-[70px]">
+                                <span class="text-[10px] px-2 py-0.5 rounded border border-gray-700 text-gray-400 whitespace-nowrap">ยังไม่ถึง</span>
+                                <span class="text-[10px] text-gray-500 font-neon whitespace-nowrap">อีก ${Math.floor(diffHours / 24)} วัน</span>
+                            </div>`;
+                    }
+                }
+
+                el.innerHTML = `
+                    <div class="flex items-center gap-3 flex-1 min-w-0">
+                        <div class="text-sm font-neon text-gray-400 w-12 text-center shrink-0">${ev.time}</div>
+                        <div class="text-white font-medium truncate pr-2">${ev.title}</div>
+                    </div>
+                    <div class="flex items-center gap-3 shrink-0">
+                        ${statusHtml}
+                        <button onclick="deleteEvent('${dateKey}', '${ev.id}')" class="text-gray-600 hover:text-neonPink transition opacity-0 group-hover:opacity-100 p-1">
+                            <i class="ph-fill ph-trash text-lg"></i>
+                        </button>
+                    </div>
+                `;
+                listEl.appendChild(el);
+            });
+        }
+
+        function selectDate(date) {
+            state.selectedDate = date;
+            // Also jump to the correct month if the date is in a different month
+            state.currentDate = new Date(date.getFullYear(), date.getMonth(), 1);
+            
+            renderCalendar();
+            renderWeatherWidget();
+            renderEvents();
+        }
+
+        function changeMonth(offset) {
+            state.currentDate.setMonth(state.currentDate.getMonth() + offset);
+            renderCalendar();
+        }
+
+        function deleteEvent(dateKey, eventId) {
+            if(state.events[dateKey]) {
+                state.events[dateKey] = state.events[dateKey].filter(e => e.id !== eventId);
+                
+                saveToLocalStorage(); // Save changes
+                renderCalendar();
+                renderEvents();
+                renderGlobalNotifications(); // Update bottom-left alerts
+                showToast('ลบกำหนดการแล้ว');
+            }
+        }
+
+        // Setup UI Radio Button Selection
+        document.querySelectorAll('input[name="eventColor"]').forEach(radio => {
+            radio.addEventListener('change', function() {
+                document.querySelectorAll('input[name="eventColor"]').forEach(r => {
+                    r.parentElement.classList.remove('border-white', 'scale-110');
+                    r.parentElement.classList.add('border-transparent');
+                });
+                if (this.checked) {
+                    this.parentElement.classList.remove('border-transparent');
+                    this.parentElement.classList.add('border-white', 'scale-110');
+                }
+            });
+        });
+
+        // Form Submission
+        document.getElementById('addEventForm').addEventListener('submit', (e) => {
+            e.preventDefault();
+            
+            const title = document.getElementById('eventTitle').value.trim();
+            const time = document.getElementById('eventTime').value;
+            const color = document.querySelector('input[name="eventColor"]:checked').value;
+            
+            if (!title || !time) return;
+
+            const dateKey = formatDateKey(state.selectedDate);
+            
+            if (!state.events[dateKey]) {
+                state.events[dateKey] = [];
+            }
+
+            const newEvent = {
+                id: crypto.randomUUID(),
+                title,
+                time,
+                color
+            };
+
+            state.events[dateKey].push(newEvent);
+            
+            saveToLocalStorage(); // Save changes to browser memory
+            
+            document.getElementById('eventTitle').value = ''; // Reset input
+            
+            renderCalendar();
+            renderEvents();
+            renderGlobalNotifications(); // Update bottom-left alerts immediately
+            
+            showToast('เพิ่มกำหนดการสำเร็จ', 'success');
+        });
+
+        // Event Listeners
+        document.getElementById('prevMonthBtn').addEventListener('click', () => changeMonth(-1));
+        document.getElementById('nextMonthBtn').addEventListener('click', () => changeMonth(1));
+
+        // Initial setup calls
+        fetchWeather();
+        renderCalendar();
+        renderWeatherWidget();
+        renderEvents();
+        renderGlobalNotifications(); // Load bottom-left alerts on start
+
+        // Visual fix for color picker
+        document.querySelector('input[name="eventColor"]').parentElement.classList.add('border-white', 'scale-110');
+        document.querySelector('input[name="eventColor"]').parentElement.classList.remove('border-transparent');
+
+        // Loop: Update timers and notifications every 60 seconds
+        setInterval(() => {
+            renderEvents();
+            renderGlobalNotifications();
+        }, 60000);
+
+    </script>
+</body>
+</html>
